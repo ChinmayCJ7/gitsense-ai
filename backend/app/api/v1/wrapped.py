@@ -88,7 +88,9 @@ async def get_github_wrapped(
     else:
         grade = "F"
 
-    # 3. Query LLM to write a fun persona and yearly recap
+    # 3. Invoke Wrapped Agent
+    from app.services.agents import wrapped_graph
+    
     context = {
         "user": user.username,
         "year": year,
@@ -99,37 +101,9 @@ async def get_github_wrapped(
         "grade": grade
     }
 
-    prompt = f"""
-Act as a fun, creative Git wrapped narrator. Analyze this developer's coding statistics:
-{json_dumps(context)}
-
-Generate:
-1. A unique, quirky coder persona (e.g. 'Late Night Code Sorcerer', 'Bug Crusher Supreme', 'Elegant Documenter', 'Weekend Warrior').
-2. A fun, personalized 2-sentence summary message wrapping up their year.
-
-Return ONLY a valid JSON object matching this schema. Do not output any markdown code blocks.
-
-JSON Schema:
-{{
-  "persona": "Persona Title Here",
-  "summary_message": "Recap message here."
-}}
-"""
-    # Simple JSON encoder helper in scope
-    import json
-    
-    llm = get_llm()
     try:
-        response = await llm.ainvoke(prompt)
-        # clean markdown codeblocks if any
-        s = response.content.strip()
-        if s.startswith("```json"):
-            s = s[7:]
-        elif s.startswith("```"):
-            s = s[3:]
-        if s.endswith("```"):
-            s = s[:-3]
-        data = json.loads(s.strip())
+        res_state = await wrapped_graph.ainvoke({"context": context})
+        data = res_state
     except Exception as e:
         logger.error("Wrapped persona evaluation failed: %s", str(e))
         data = {

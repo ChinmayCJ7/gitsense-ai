@@ -67,30 +67,16 @@ async def send_chat_message(
             "is_empty": analytics.is_empty if analytics else False
         })
 
-    # 3. Query LLM
-    from langchain_core.messages import SystemMessage, HumanMessage
+    # 3. Invoke Chat Agent
+    from app.services.agents import chat_graph
+    from langchain_core.messages import HumanMessage
 
-    system_prompt = f"""
-You are the GitSense AI Assistant, an elite senior engineering consultant.
-The user is asking questions about their coding portfolio and repositories.
-Here is the complete context of all repositories owned by the user ({user.username}):
-
-Repositories context:
-{context_items}
-
-Rules:
-- Be highly specific, referencing their actual repository names.
-- Provide concrete, actionable advice based on code health scores and security findings.
-- Keep answers concise, developer-friendly, and professional.
-"""
-    llm = get_llm()
     try:
-        messages = [
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=payload.message)
-        ]
-        response = await llm.ainvoke(messages)
-        content = response.content.strip()
+        res_state = await chat_graph.ainvoke({
+            "messages": [HumanMessage(content=payload.message)],
+            "context": context_items
+        })
+        content = res_state["response"]
     except Exception as e:
         logger.error("AI Chat message generation failed: %s", str(e))
         content = f"Error: GitSense AI model was unable to process your request. Detail: {str(e)}"

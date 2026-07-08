@@ -113,41 +113,24 @@ async def respond_to_interview_question(
     q_count = session["question_count"]
     is_finished = q_count >= 3
 
-    # LLM Prompt for feedback
-    prompt = f"""
-You are a Lead Software Architect conducting a technical interview.
-Candidate Project: {session['repo_name']} ({session['language']})
-Question asked: "{last_question}"
-Candidate's response: "{payload.answer}"
-
-Evaluate the candidate's response.
-Return ONLY a valid JSON object matching the schema below.
-
-If 'is_finished' is true (this is the final wrap-up), summarize their performance, calculate their average score, and give final hiring recommendations.
-If 'is_finished' is false, generate a challenging next follow-up question.
-
-JSON Schema:
-{{
-  "feedback": "Constructive feedback on their answer. Detail strengths and points they could have mentioned.",
-  "score": 8, // Integer score from 1-10 for this answer
-  "next_question": "Next interview question here (empty if is_finished is true)",
-  "is_finished": {str(is_finished).lower()},
-  "final_summary": "Overall interview recap and verdict (empty if is_finished is false)"
-}}
-"""
-    llm = get_llm()
+    # Invoke Interview Agent Graph
+    from app.services.agents import interview_graph
     try:
-        response = await llm.ainvoke(prompt)
-        content_cleaned = clean_json_markdown(response.content)
-        data = json.loads(content_cleaned)
+        res_state = await interview_graph.ainvoke({
+            "repo_name": session["repo_name"],
+            "language": session["language"],
+            "last_question": last_question,
+            "candidate_answer": payload.answer,
+            "is_finished": is_finished
+        })
+        data = res_state
     except Exception as e:
-        logger.error("Failed to parse interview response: %s", str(e))
+        logger.error("Failed to execute interview agent graph: %s", str(e))
         data = {
             "feedback": "Thanks for your response. That covers the basic implementation details.",
             "score": 7,
             "next_question": "Let's move on. How do you handle error handling and reliability in this project?",
-            "is_finished": is_finished,
-            "final_summary": "Interview completed."
+            "final_summary": "Mock interview completed."
         }
 
     # Update session
@@ -155,7 +138,7 @@ JSON Schema:
     session["total_score"] += score
     session["question_count"] += 1
 
-    if data.get("is_finished"):
+    if is_finished:
         # Wrap up and clear session
         final_verdict = {
             "is_finished": True,

@@ -11,6 +11,7 @@ from fpdf import FPDF
 from app.api.deps import get_current_user
 from app.core.database import get_db, AsyncSessionLocal
 from app.core.ai import get_llm
+from app.services.agents import doctor_graph, portfolio_graph, resume_graph
 from app.models.models import (
     User,
     Repository,
@@ -116,13 +117,11 @@ JSON Schema:
   "resume_value_score": 85
 }}
 """
-    llm = get_llm()
     try:
-        response = await llm.ainvoke(prompt)
-        content_cleaned = clean_json_markdown(response.content)
-        data = json.loads(content_cleaned)
+        res_state = await doctor_graph.ainvoke({"context": context})
+        data = res_state
     except Exception as e:
-        logger.error("LLM evaluation failed or returned invalid JSON: %s", str(e))
+        logger.error("Doctor Agent evaluation failed: %s", str(e))
         # Fallback template
         data = {
             "purpose": f"A repository named {repo.name} primarily written in {repo.primary_language or 'code'}.",
@@ -152,8 +151,8 @@ JSON Schema:
     report.suggested_roadmap_json = data.get("suggested_roadmap_json", [])
     report.maturity_level = data.get("maturity_level", "Developing")
     report.resume_value_score = int(data.get("resume_value_score", 50))
-    report.model_used = llm.model_name
-    report.computed_at = datetime.now(UTC).replace(tzinfo=None)
+    report.model_used = get_llm().model_name
+    report.generated_at = datetime.now(UTC).replace(tzinfo=None)
 
     await db.commit()
     return report
@@ -260,11 +259,9 @@ JSON Schema:
   "project_highlights": ["Highlight for project X (e.g. high code health, star count)", "Highlight for project Y"]
 }}
 """
-    llm = get_llm()
     try:
-        response = await llm.ainvoke(prompt)
-        content_cleaned = clean_json_markdown(response.content)
-        data = json.loads(content_cleaned)
+        res_state = await portfolio_graph.ainvoke({"context": context})
+        data = res_state
     except Exception as e:
         logger.error("Portfolio review failed: %s", str(e))
         data = {
@@ -352,13 +349,11 @@ JSON Schema:
   }}
 }}
 """
-    llm = get_llm()
     try:
-        response = await llm.ainvoke(prompt)
-        content_cleaned = clean_json_markdown(response.content)
-        resume_data = json.loads(content_cleaned)
+        res_state = await resume_graph.ainvoke({"skills": skills, "repos": repos_context})
+        resume_data = res_state
     except Exception as e:
-        logger.error("LLM Resume bullet point generation failed: %s", str(e))
+        logger.error("Resume Agent generation failed: %s", str(e))
         resume_data = {
             "summary": f"Talented software developer active on GitHub. Experienced with {', '.join(skills[:4])}.",
             "projects": {
